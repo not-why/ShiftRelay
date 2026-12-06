@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,17 +12,17 @@
     <section class="login-intro">
       <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✳</span> ShiftRelay</a>
       <div>
-        <h1>Gönüllü ekibinin vardiya panosu</h1>
-        <p>Boş vardiyaları gör, katılımını yönet ve ekibin planına tek yerden ulaş.</p>
+        <h1>A shift board for volunteer teams</h1>
+        <p>Find open shifts, manage your sign-ups, and see the team schedule in one place.</p>
       </div>
     </section>
     <section class="login-panel">
       <form id="login-form">
-        <h2>Çalışma alanına gir</h2>
-        <p>Koordinatör kodunu veya ekibinden aldığın giriş kodunu kullan.</p>
-        <label for="key">Giriş kodu</label>
+        <h2>Sign in to your workspace</h2>
+        <p>Enter the access code from your team or your coordinator access code.</p>
+        <label for="key">Access code</label>
         <input id="key" type="password" name="key" maxlength="100" autocomplete="current-password" required>
-        <button class="primary">Giriş yap</button>
+        <button class="primary">Sign in</button>
         <p class="form-error" id="login-error" role="alert"></p>
       </form>
     </section>
@@ -31,52 +31,52 @@
   <div id="application" class="shell" hidden>
     <aside class="rail">
       <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✳</span> ShiftRelay</a>
-      <nav aria-label="Çalışma alanı">
-        <button type="button" data-view="schedule" aria-current="page">Vardiya panosu</button>
-        <button type="button" data-view="mine" data-member>Vardiyalarım</button>
-        <button type="button" data-view="activity">Hareketler</button>
+      <nav aria-label="Workspace">
+        <button type="button" data-view="schedule" aria-current="page">Shift board</button>
+        <button type="button" data-view="mine" data-member>My shifts</button>
+        <button type="button" data-view="activity">Activity</button>
       </nav>
       <div class="account">
         <strong id="account-name"></strong>
         <small id="account-role"></small>
-        <button type="button" id="logout">Çıkış yap</button>
+        <button type="button" id="logout">Sign out</button>
       </div>
     </aside>
     <main class="workspace">
       <header class="toolbar">
-        <div><h1 id="heading">Vardiya panosu</h1><p id="context"></p></div>
+        <div><h1 id="heading">Shift board</h1><p id="context"></p></div>
         <div class="actions">
-          <button type="button" id="refresh">Yenile</button>
-          <button data-admin type="button" data-form="program">Program ekle</button>
-          <button data-admin type="button" data-form="invite">Gönüllü kodu üret</button>
-          <button data-admin class="primary" type="button" data-form="shift">＋ Vardiya ekle</button>
-          <a data-member class="button" href="/api/calendar.ics">Takvim indir</a>
-          <a data-admin class="button" href="/api/roster.csv">CSV indir</a>
+          <button type="button" id="refresh">Refresh</button>
+          <button data-admin type="button" data-form="program">Add program</button>
+          <button data-admin type="button" data-form="invite">Create volunteer code</button>
+          <button data-admin class="primary" type="button" data-form="shift">＋ Add shift</button>
+          <a data-member class="button" href="/api/calendar.ics">Download calendar</a>
+          <a data-admin class="button" href="/api/roster.csv">Download CSV</a>
         </div>
       </header>
       <p id="message" role="status"></p>
       <section id="schedule">
-        <div class="metrics" aria-label="Yaklaşan vardiyaların özeti">
-          <article><span>Yaklaşan vardiya</span><strong id="shift-count">0</strong></article>
-          <article><span>Boş yer</span><strong id="vacancies">0</strong></article>
-          <article><span>Onaylı kayıt</span><strong id="confirmed">0</strong></article>
-          <article><span>Bekleyen kayıt</span><strong id="waiting">0</strong></article>
+        <div class="metrics" aria-label="Upcoming shift summary">
+          <article><span>Upcoming shifts</span><strong id="shift-count">0</strong></article>
+          <article><span>Open spots</span><strong id="vacancies">0</strong></article>
+          <article><span>Confirmed sign-ups</span><strong id="confirmed">0</strong></article>
+          <article><span>Waitlisted sign-ups</span><strong id="waiting">0</strong></article>
         </div>
-        <section class="board" aria-label="Vardiya listesi">
+        <section class="board" aria-label="Shift list">
           <div class="filters">
-            <label><span>Ara</span><input id="search" type="search" placeholder="Vardiya, program veya konum"></label>
-            <label><span>Program</span><select id="program-filter"><option value="">Tüm programlar</option></select></label>
-            <label><span>Durum</span><select id="status-filter">
-              <option value="upcoming">Yaklaşan</option>
-              <option value="vacant">Boş yeri olan</option>
-              <option value="past">Geçmiş ve iptaller</option>
-              <option value="all">Tümü</option>
+            <label><span>Search</span><input id="search" type="search" placeholder="Shift, program, or location"></label>
+            <label><span>Program</span><select id="program-filter"><option value="">All programs</option></select></label>
+            <label><span>Status</span><select id="status-filter">
+              <option value="upcoming">Upcoming</option>
+              <option value="vacant">Open spots</option>
+              <option value="past">Past and cancelled</option>
+              <option value="all">All</option>
             </select></label>
           </div>
           <div id="shift-list"></div>
         </section>
       </section>
-      <section id="activity" class="board activity" aria-label="Hareketler" hidden>
+      <section id="activity" class="board activity" aria-label="Activity" hidden>
         <ol id="event-list"></ol>
       </section>
     </main>
@@ -85,7 +85,7 @@
   <dialog id="modal">
     <header class="modal-header">
       <h2 id="modal-title"></h2>
-      <button id="close-modal" type="button" aria-label="Kapat">×</button>
+      <button id="close-modal" type="button" aria-label="Close">×</button>
     </header>
     <div id="modal-body"></div>
     <p class="form-error" id="modal-error" role="alert"></p>
@@ -93,32 +93,32 @@
 
   <template id="program-form">
     <form class="stack">
-      <label>Program adı<input name="name" maxlength="80" required></label>
-      <label>Konum<input name="location" maxlength="120" required></label>
-      <label>Açıklama<textarea name="description" maxlength="500" rows="3"></textarea></label>
-      <button class="primary">Programı oluştur</button>
+      <label>Program name<input name="name" maxlength="80" required></label>
+      <label>Location<input name="location" maxlength="120" required></label>
+      <label>Description<textarea name="description" maxlength="500" rows="3"></textarea></label>
+      <button class="primary">Create program</button>
     </form>
   </template>
   <template id="shift-form">
     <form class="stack">
       <label>Program<select name="program_id" required></select></label>
-      <label>Vardiya adı<input name="title" maxlength="100" required></label>
+      <label>Shift name<input name="title" maxlength="100" required></label>
       <div class="split">
-        <label>Başlangıç<input name="starts_at" type="datetime-local" required></label>
-        <label>Bitiş<input name="ends_at" type="datetime-local" required></label>
+        <label>Starts<input name="starts_at" type="datetime-local" required></label>
+        <label>Ends<input name="ends_at" type="datetime-local" required></label>
       </div>
-      <small>Saatler bu cihazın saat diliminde girilir.</small>
-      <label>Kontenjan<input name="capacity" type="number" min="1" max="500" value="4" required></label>
-      <label>Haftalık tekrar (toplam vardiya)<input name="weeks" type="number" min="1" max="12" value="1" required></label>
-      <label>Görev notu<textarea name="notes" maxlength="600" rows="3"></textarea></label>
-      <button class="primary">Vardiyayı oluştur</button>
+      <small>Enter times in this device’s time zone.</small>
+      <label>Capacity<input name="capacity" type="number" min="1" max="500" value="4" required></label>
+      <label>Weekly recurrence (total shifts)<input name="weeks" type="number" min="1" max="12" value="1" required></label>
+      <label>Shift notes<textarea name="notes" maxlength="600" rows="3"></textarea></label>
+      <button class="primary">Create shift</button>
     </form>
   </template>
   <template id="invite-form">
     <form class="stack">
-      <label>Gönüllünün ekipte kullanacağı ad<input name="name" maxlength="80" required></label>
-      <p>Kod, gönüllünün bu çalışma alanına giriş yapmasını sağlar. Yalnızca o kişiye ilet.</p>
-      <button class="primary">Giriş kodu oluştur</button>
+      <label>Volunteer display name<input name="name" maxlength="80" required></label>
+      <p>This code lets the volunteer sign in to your workspace. Share it only with that person.</p>
+      <button class="primary">Create access code</button>
     </form>
   </template>
 </body>

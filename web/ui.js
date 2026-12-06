@@ -3,16 +3,16 @@
 const $ = id => document.getElementById(id);
 const modal = $('modal');
 const modalBody = $('modal-body');
-const titles = { schedule: 'Vardiya panosu', mine: 'Vardiyalarım', activity: 'Hareketler' };
+const titles = { schedule: 'Shift board', mine: 'My shifts', activity: 'Activity' };
 const events = {
-  invited: 'Gönüllü eklendi', program_created: 'Program oluşturuldu', shift_created: 'Vardiya açıldı',
-  joined: 'Katılım onaylandı', queued: 'Bekleme listesine girildi', left: 'Katılımdan ayrıldı',
-  promoted: 'Boşalan yer atandı', capacity_changed: 'Kontenjan değişti', cancelled: 'Vardiya iptal edildi',
-  attendance_present: 'Katıldı', attendance_absent: 'Katılmadı', attendance_cleared: 'Yoklama sıfırlandı',
+  invited: 'Volunteer added', program_created: 'Program created', shift_created: 'Shift created',
+  joined: 'Sign-up confirmed', queued: 'Joined the waitlist', left: 'Sign-up withdrawn',
+  promoted: 'Waitlisted volunteer confirmed', capacity_changed: 'Capacity changed', cancelled: 'Shift cancelled',
+  attendance_present: 'Present', attendance_absent: 'Absent', attendance_cleared: 'Attendance cleared',
 };
-const dayFormat = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
-const dateTime = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+const dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const timeFormat = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit' });
+const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 let state;
 let view = 'schedule';
 let focusReturn = null;
@@ -57,7 +57,7 @@ async function api(path, payload) {
   });
   const body = await response.json();
   if (!response.ok) {
-    const error = new Error(body.error || 'İşlem tamamlanamadı.');
+    const error = new Error(body.error || 'Something went wrong.');
     error.status = response.status;
     throw error;
   }
@@ -80,10 +80,10 @@ async function refresh() {
   for (const node of document.querySelectorAll('[data-admin]')) node.hidden = !admin;
   for (const node of document.querySelectorAll('[data-member]')) node.hidden = admin;
   $('account-name').textContent = state.person.name;
-  $('account-role').textContent = admin ? 'Koordinatör' : 'Gönüllü';
+  $('account-role').textContent = admin ? 'Coordinator' : 'Volunteer';
   const select = $('program-filter');
   const before = select.value;
-  select.replaceChildren(new Option('Tüm programlar', ''), ...state.programs.map(p => new Option(p.name, p.id)));
+  select.replaceChildren(new Option('All programs', ''), ...state.programs.map(p => new Option(p.name, p.id)));
   if (state.programs.some(p => String(p.id) === before)) select.value = before;
   render();
 }
@@ -93,12 +93,12 @@ function upcoming(shift) {
 }
 
 function shiftStatus(shift) {
-  if (shift.cancelled) return ['İptal edildi', 'inactive'];
-  if (!upcoming(shift)) return ['Geçmiş', 'inactive'];
-  if (shift.mine === 'confirmed') return ['Kaydın onaylı', ''];
-  if (shift.mine === 'waiting') return ['Sıradasın', 'waiting'];
-  if (shift.capacity === shift.confirmed) return ['Dolu', 'waiting'];
-  return [`${shift.capacity - shift.confirmed} boş yer`, ''];
+  if (shift.cancelled) return ['Cancelled', 'inactive'];
+  if (!upcoming(shift)) return ['Past', 'inactive'];
+  if (shift.mine === 'confirmed') return ['Confirmed', ''];
+  if (shift.mine === 'waiting') return ['Waitlisted', 'waiting'];
+  if (shift.capacity === shift.confirmed) return ['Full', 'waiting'];
+  return [`${shift.capacity - shift.confirmed} available`, ''];
 }
 
 function shiftRow(shift) {
@@ -110,12 +110,12 @@ function shiftRow(shift) {
   const progress = el('progress');
   progress.max = shift.capacity;
   progress.value = shift.confirmed;
-  progress.setAttribute('aria-label', 'Kontenjan doluluk durumu');
-  details.append(progress, el('small', `${shift.confirmed} / ${shift.capacity} onaylı`));
+  progress.setAttribute('aria-label', 'Shift capacity filled');
+  details.append(progress, el('small', `${shift.confirmed} / ${shift.capacity} confirmed`));
   const controls = el('div', '', 'shift-button');
   const [label, style] = shiftStatus(shift);
   controls.append(el('span', label, `pill ${style}`), el('small'));
-  controls.append(action('Ayrıntılar', () => showShift(shift.id)));
+  controls.append(action('Details', () => showShift(shift.id)));
   row.append(info, time, details, controls);
   return row;
 }
@@ -126,11 +126,11 @@ function renderSchedule() {
   $('vacancies').textContent = next.reduce((n, s) => n + s.capacity - s.confirmed, 0);
   $('confirmed').textContent = next.reduce((n, s) => n + s.confirmed, 0);
   $('waiting').textContent = next.reduce((n, s) => n + s.waiting, 0);
-  const term = $('search').value.trim().toLocaleLowerCase('tr-TR');
+  const term = $('search').value.trim().toLocaleLowerCase('en-US');
   const program = $('program-filter').value;
   const status = $('status-filter').value;
   const matches = state.shifts.filter(shift => {
-    const text = [shift.title, shift.program, shift.location].join(' ').toLocaleLowerCase('tr-TR');
+    const text = [shift.title, shift.program, shift.location].join(' ').toLocaleLowerCase('en-US');
     if (!text.includes(term) || (program && String(shift.program_id) !== program)) return false;
     if (view === 'mine' && !shift.mine) return false;
     if (status === 'all') return true;
@@ -147,7 +147,7 @@ function renderSchedule() {
     list.append(shiftRow(shift));
   }
   if (!matches.length) {
-    list.append(el('p', 'Bu seçime uyan vardiya yok.', 'empty'));
+    list.append(el('p', 'No shifts match these filters.', 'empty'));
   }
 }
 
@@ -160,7 +160,7 @@ function renderActivity() {
     row.append(el('span', label), el('small', dateTime.format(new Date(event.happened_at))));
     list.append(row);
   }
-  if (!state.events.length) list.append(el('li', 'Henüz hareket kaydı yok.'));
+  if (!state.events.length) list.append(el('li', 'No activity yet.'));
 }
 
 function render() {
@@ -170,8 +170,8 @@ function render() {
   }
   $('heading').textContent = titles[view];
   $('context').textContent = view === 'schedule'
-    ? `${state.programs.length} program · Yerel saatler`
-    : view === 'mine' ? 'Onaylı ve bekleme listesindeki kayıtların.' : 'Son 30 değişiklik.';
+    ? `${state.programs.length} programs · Local times`
+    : view === 'mine' ? 'Your confirmed and waitlisted shifts.' : 'The 30 most recent changes.';
   $('schedule').hidden = view === 'activity';
   $('activity').hidden = view !== 'activity';
   if (view === 'activity') renderActivity();
@@ -211,14 +211,14 @@ function weeklyDate(value, week) {
 
 function showCreate(kind) {
   if (kind === 'shift' && !state.programs.length) {
-    announce('Vardiya açmadan önce bir program oluştur.', true);
+    announce('Create a program before adding shifts.', true);
     showCreate('program');
     return;
   }
   const config = {
-    program: ['Program ekle', '/api/programs', 'Program oluşturuldu.'],
-    shift: ['Vardiya ekle', '/api/shifts', 'Vardiya oluşturuldu.'],
-    invite: ['Gönüllü ekle', '/api/invites', 'Gönüllü eklendi.'],
+    program: ['Add program', '/api/programs', 'Program created.'],
+    shift: ['Add shift', '/api/shifts', 'Shift created.'],
+    invite: ['Add volunteer', '/api/invites', 'Volunteer added.'],
   }[kind];
   openModal(config[0]);
   const form = $(`${kind}-form`).content.firstElementChild.cloneNode(true);
@@ -242,17 +242,17 @@ function showCreate(kind) {
     const result = await api(config[1], data);
     await refresh();
     if (kind === 'invite') {
-      openModal('Gönüllünün giriş kodu');
+      openModal('Volunteer access code');
       const key = el('input');
       key.value = result.accessKey;
       key.readOnly = true;
-      key.setAttribute('aria-label', 'Gönüllü giriş kodu');
-      modalBody.append(el('p', `${result.name} için giriş kodu oluşturuldu. Kodu sakla, tekrar gösterilmez.`), key);
+      key.setAttribute('aria-label', 'Volunteer access code');
+      modalBody.append(el('p', `Access code created for ${result.name}. Save it now. It will only be shown once.`), key);
       key.focus();
       key.select();
     } else {
       modal.close();
-      announce(kind === 'shift' && result.created > 1 ? `${result.created} haftalık vardiya oluşturuldu.` : config[2]);
+      announce(kind === 'shift' && result.created > 1 ? `${result.created} weekly shifts created.` : config[2]);
     }
   });
 }
@@ -264,21 +264,21 @@ function showShift(id) {
   openModal(shift.title);
   modalBody.append(el('p', `${shift.program} · ${shift.location}`),
     el('p', `${dateTime.format(new Date(shift.starts_at))} – ${dateTime.format(new Date(shift.ends_at))}`),
-    el('p', `${shift.confirmed} / ${shift.capacity} onaylı · ${shift.waiting} bekliyor`));
+    el('p', `${shift.confirmed} / ${shift.capacity} confirmed · ${shift.waiting} waitlisted`));
   if (shift.program_description) modalBody.append(el('small', shift.program_description));
   if (shift.notes) modalBody.append(el('p', shift.notes));
   if (state.person.role === 'member' && shift.my_attendance) {
-    modalBody.append(el('p', shift.my_attendance === 'present' ? 'Yoklama: Katıldın.' : 'Yoklama: Katılmadın.'));
+    modalBody.append(el('p', shift.my_attendance === 'present' ? 'Attendance: Present.' : 'Attendance: Absent.'));
   }
   if (state.person.role === 'member' && upcoming(shift)) {
-    const text = shift.mine ? 'Kaydımı geri çek' : shift.capacity === shift.confirmed ? 'Bekleme listesine gir' : 'Vardiyaya katıl';
+    const text = shift.mine ? 'Withdraw my sign-up' : shift.capacity === shift.confirmed ? 'Join waitlist' : 'Join shift';
     modalBody.append(action(text, async () => {
-      if (shift.mine === 'confirmed' && !window.confirm('Vardiya kaydını geri çekmek istiyor musun?')) return;
+      if (shift.mine === 'confirmed' && !window.confirm('Withdraw your sign-up for this shift?')) return;
       const value = await api(`${base}/${shift.mine ? 'leave' : 'join'}`, {});
       await refresh();
       modal.close();
-      announce(shift.mine ? 'Kaydın geri çekildi.' : value.state === 'waiting'
-        ? 'Bekleme listesine eklendin. Boşluk açılırsa durumun panoda güncellenir.' : 'Katılımın onaylandı.');
+      announce(shift.mine ? 'Your sign-up was withdrawn.' : value.state === 'waiting'
+        ? 'You joined the waitlist. If a spot opens, check this board for your updated status.' : 'Your sign-up is confirmed.');
     }, 'primary'));
   }
   if (state.person.role === 'admin') showRoster(shift, base);
@@ -286,17 +286,17 @@ function showShift(id) {
 
 function showRoster(shift, base) {
   const roster = el('section', '', 'roster');
-  roster.append(el('h3', 'Katılımcılar'));
-  if (!shift.roster.length) roster.append(el('p', 'Henüz kayıt yok.', 'muted'));
+  roster.append(el('h3', 'Volunteers'));
+  if (!shift.roster.length) roster.append(el('p', 'No sign-ups yet.', 'muted'));
   for (const member of shift.roster) {
     const row = el('div', '', 'roster-row');
     const info = el('div');
-    info.append(el('strong', member.name), el('small', member.state === 'confirmed' ? ' · Onaylı' : ' · Bekliyor'));
+    info.append(el('strong', member.name), el('small', member.state === 'confirmed' ? ' · Confirmed' : ' · Waitlisted'));
     row.append(info);
     if (!shift.cancelled && !upcoming(shift) && member.state === 'confirmed') {
       const attendance = el('select');
-      attendance.setAttribute('aria-label', `${member.name} yoklama durumu`);
-      attendance.replaceChildren(new Option('İşaretlenmedi', ''), new Option('Katıldı', 'present'), new Option('Katılmadı', 'absent'));
+      attendance.setAttribute('aria-label', `${member.name} attendance`);
+      attendance.replaceChildren(new Option('Not recorded', ''), new Option('Present', 'present'), new Option('Absent', 'absent'));
       attendance.value = member.attendance || '';
       attendance.addEventListener('change', () => perform(attendance, async () => {
         try {
@@ -316,7 +316,7 @@ function showRoster(shift, base) {
   if (!upcoming(shift)) return;
 
   const form = el('form', '', 'stack');
-  const label = el('label', 'Kontenjan');
+  const label = el('label', 'Capacity');
   const input = el('input');
   input.type = 'number';
   input.name = 'capacity';
@@ -325,19 +325,19 @@ function showRoster(shift, base) {
   input.value = shift.capacity;
   input.required = true;
   label.append(input);
-  form.append(label, el('button', 'Kontenjanı güncelle'));
+  form.append(label, el('button', 'Update capacity'));
   bindForm(form, async data => {
     const result = await api(`${base}/capacity`, { capacity: Number(data.capacity) });
     await refresh();
     showShift(shift.id);
-    announce(result.promoted ? `${result.promoted} bekleyen kayıt onaylandı.` : 'Kontenjan güncellendi.');
+    announce(result.promoted ? `${result.promoted} waitlisted sign-ups confirmed.` : 'Capacity updated.');
   });
-  modalBody.append(form, action('Vardiyayı iptal et', async () => {
-    if (!window.confirm('Vardiya iptal edilsin mi?')) return;
+  modalBody.append(form, action('Cancel shift', async () => {
+    if (!window.confirm('Cancel this shift?')) return;
     await api(`${base}/cancel`, {});
     await refresh();
     modal.close();
-    announce('Vardiya iptal edildi.');
+    announce('Shift cancelled.');
   }, 'danger'));
 }
 
@@ -380,5 +380,5 @@ $('refresh').addEventListener('click', () => perform($('refresh'), refresh));
 
 refresh().catch(error => {
   showLogin();
-  if (error.status !== 401) $('login-error').textContent = 'Uygulamaya bağlanılamadı.';
+  if (error.status !== 401) $('login-error').textContent = 'Could not connect to ShiftRelay.';
 });
