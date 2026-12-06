@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShiftRelay</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login-shell" hidden>
+    <section class="login-intro">
+      <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✳</span> ShiftRelay</a>
+      <div>
+        <h1>Gönüllü ekibinin vardiya panosu</h1>
+        <p>Boş vardiyaları gör, katılımını yönet ve ekibin planına tek yerden ulaş.</p>
+      </div>
+    </section>
+    <section class="login-panel">
+      <form id="login-form">
+        <h2>Çalışma alanına gir</h2>
+        <p>Koordinatör kodunu veya ekibinden aldığın giriş kodunu kullan.</p>
+        <label for="key">Giriş kodu</label>
+        <input id="key" type="password" name="key" maxlength="100" autocomplete="current-password" required>
+        <button class="primary">Giriş yap</button>
+        <p class="form-error" id="login-error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+
+  <div id="application" class="shell" hidden>
+    <aside class="rail">
+      <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✳</span> ShiftRelay</a>
+      <nav aria-label="Çalışma alanı">
+        <button type="button" data-view="schedule" aria-current="page">Vardiya panosu</button>
+        <button type="button" data-view="mine" data-member>Vardiyalarım</button>
+        <button type="button" data-view="activity">Hareketler</button>
+      </nav>
+      <div class="account">
+        <strong id="account-name"></strong>
+        <small id="account-role"></small>
+        <button type="button" id="logout">Çıkış yap</button>
+      </div>
+    </aside>
+    <main class="workspace">
+      <header class="toolbar">
+        <div><h1 id="heading">Vardiya panosu</h1><p id="context"></p></div>
+        <div class="actions">
+          <button type="button" id="refresh">Yenile</button>
+          <button data-admin type="button" data-form="program">Program ekle</button>
+          <button data-admin type="button" data-form="invite">Gönüllü kodu üret</button>
+          <button data-admin class="primary" type="button" data-form="shift">＋ Vardiya ekle</button>
+          <a data-member class="button" href="/api/calendar.ics">Takvim indir</a>
+          <a data-admin class="button" href="/api/roster.csv">CSV indir</a>
+        </div>
+      </header>
+      <p id="message" role="status"></p>
+      <section id="schedule">
+        <div class="metrics" aria-label="Yaklaşan vardiyaların özeti">
+          <article><span>Yaklaşan vardiya</span><strong id="shift-count">0</strong></article>
+          <article><span>Boş yer</span><strong id="vacancies">0</strong></article>
+          <article><span>Onaylı kayıt</span><strong id="confirmed">0</strong></article>
+          <article><span>Bekleyen kayıt</span><strong id="waiting">0</strong></article>
+        </div>
+        <section class="board" aria-label="Vardiya listesi">
+          <div class="filters">
+            <label><span>Ara</span><input id="search" type="search" placeholder="Vardiya, program veya konum"></label>
+            <label><span>Program</span><select id="program-filter"><option value="">Tüm programlar</option></select></label>
+            <label><span>Durum</span><select id="status-filter">
+              <option value="upcoming">Yaklaşan</option>
+              <option value="vacant">Boş yeri olan</option>
+              <option value="past">Geçmiş ve iptaller</option>
+              <option value="all">Tümü</option>
+            </select></label>
+          </div>
+          <div id="shift-list"></div>
+        </section>
+      </section>
+      <section id="activity" class="board activity" aria-label="Hareketler" hidden>
+        <ol id="event-list"></ol>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="modal">
+    <header class="modal-header">
+      <h2 id="modal-title"></h2>
+      <button id="close-modal" type="button" aria-label="Kapat">×</button>
+    </header>
+    <div id="modal-body"></div>
+    <p class="form-error" id="modal-error" role="alert"></p>
+  </dialog>
+
+  <template id="program-form">
+    <form class="stack">
+      <label>Program adı<input name="name" maxlength="80" required></label>
+      <label>Konum<input name="location" maxlength="120" required></label>
+      <label>Açıklama<textarea name="description" maxlength="500" rows="3"></textarea></label>
+      <button class="primary">Programı oluştur</button>
+    </form>
+  </template>
+  <template id="shift-form">
+    <form class="stack">
+      <label>Program<select name="program_id" required></select></label>
+      <label>Vardiya adı<input name="title" maxlength="100" required></label>
+      <div class="split">
+        <label>Başlangıç<input name="starts_at" type="datetime-local" required></label>
+        <label>Bitiş<input name="ends_at" type="datetime-local" required></label>
+      </div>
+      <small>Saatler bu cihazın saat diliminde girilir.</small>
+      <label>Kontenjan<input name="capacity" type="number" min="1" max="500" value="4" required></label>
+      <label>Haftalık tekrar (toplam vardiya)<input name="weeks" type="number" min="1" max="12" value="1" required></label>
+      <label>Görev notu<textarea name="notes" maxlength="600" rows="3"></textarea></label>
+      <button class="primary">Vardiyayı oluştur</button>
+    </form>
+  </template>
+  <template id="invite-form">
+    <form class="stack">
+      <label>Gönüllünün ekipte kullanacağı ad<input name="name" maxlength="80" required></label>
+      <p>Kod, gönüllünün bu çalışma alanına giriş yapmasını sağlar. Yalnızca o kişiye ilet.</p>
+      <button class="primary">Giriş kodu oluştur</button>
+    </form>
+  </template>
+</body>
+</html>
