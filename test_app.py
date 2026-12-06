@@ -22,7 +22,7 @@ class FlowTest(unittest.TestCase):
         self.app = validator(App(self.store))
         self.admin_key = self.store.create_admin()
         self.admin = self.person(self.admin_key)
-        self.program = self.store.create_program(self.admin, {'name': 'Gıda', 'location': 'Merkez'})['id']
+        self.program = self.store.create_program(self.admin, {'name': 'Test food program', 'location': 'Community center'})['id']
 
     def person(self, key):
         return self.store.authorize(self.store.login(key))
@@ -33,7 +33,7 @@ class FlowTest(unittest.TestCase):
     def shift(self, offset=2, duration=2, capacity=1, **fields):
         start = self.clock + timedelta(hours=offset)
         return self.store.create_shift(self.admin, {
-            'program_id': self.program, 'title': 'Dağıtım', 'starts_at': iso(start),
+            'program_id': self.program, 'title': 'Distribution', 'starts_at': iso(start),
             'ends_at': iso(start + timedelta(hours=duration)), 'capacity': capacity, **fields,
         })['id']
 
@@ -77,7 +77,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(self.request('/api/dashboard')[0], 401)
         self.assertEqual(self.request('/api/login', {'key': 'invalid'})[0], 401)
         admin_cookie = self.signed_in(self.admin_key)
-        code, _, body = self.request('/api/invites', {'name': 'Deniz'}, admin_cookie)
+        code, _, body = self.request('/api/invites', {'name': 'Alex'}, admin_cookie)
         self.assertEqual(code, 201)
         member_cookie = self.signed_in(json.loads(body)['accessKey'])
         self.assertEqual(self.request('/api/roster.csv', cookie=member_cookie)[0], 403)
@@ -132,7 +132,7 @@ class FlowTest(unittest.TestCase):
 
     def test_batch_is_atomic_and_persists(self):
         start = self.clock + timedelta(hours=2)
-        data = {'program_id': self.program, 'title': 'Seri', 'capacity': 3,
+        data = {'program_id': self.program, 'title': 'Series', 'capacity': 3,
                 'occurrences': [{'starts_at': iso(start + timedelta(days=7 * i)),
                                  'ends_at': iso(start + timedelta(days=7 * i, hours=2))}
                                 for i in range(5)]}
@@ -146,9 +146,9 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(reopened.create_admin())
 
     def test_attendance_privacy_and_exports(self):
-        key = self.store.invite(self.admin, {'name': '=Tablo değeri'})['accessKey']
-        member, other = self.person(key), self.member('Başka biri')
-        shift = self.shift(title='Kütüphane, dağıtım', notes='Satır bir\nSatır iki')
+        key = self.store.invite(self.admin, {'name': '=Spreadsheet value'})['accessKey']
+        member, other = self.person(key), self.member('Another volunteer')
+        shift = self.shift(title='Library, distribution', notes='First line\nSecond line')
         self.store.join(member, shift)
         self.store.join(other, shift)
         self.assertEqual(self.store.dashboard(other)['shifts'][0]['mine'], 'waiting')
@@ -159,11 +159,11 @@ class FlowTest(unittest.TestCase):
         self.store.attendance(self.admin, shift, {'person_id': member['id'], 'attendance': 'present'})
         code, _, csv = self.request('/api/roster.csv', cookie=self.signed_in(self.admin_key))
         self.assertEqual(code, 200)
-        self.assertIn("'=Tablo değeri", csv.decode('utf-8'))
+        self.assertIn("'=Spreadsheet value", csv.decode('utf-8'))
         code, _, ics = self.request('/api/calendar.ics', cookie=self.signed_in(key))
         self.assertEqual(code, 200)
-        self.assertIn('SUMMARY:Kütüphane\\, dağıtım', ics.decode())
-        self.assertIn(r'DESCRIPTION:Satır bir\nSatır iki', ics.decode())
+        self.assertIn('SUMMARY:Library\\, distribution', ics.decode())
+        self.assertIn(r'DESCRIPTION:First line\nSecond line', ics.decode())
         self.assertNotIn(b'BEGIN:VEVENT', export_calendar(self.store.dashboard(other)))
 
     def test_demo_populates_programs_and_a_real_queue(self):
@@ -171,7 +171,7 @@ class FlowTest(unittest.TestCase):
         dashboard = self.store.dashboard(self.admin)
         self.assertEqual(len(members), 3)
         self.assertEqual(len(dashboard['shifts']), 6)
-        target = next(s for s in dashboard['shifts'] if s['title'] == 'Gıda paketi hazırlığı')
+        target = next(s for s in dashboard['shifts'] if s['title'] == 'Food parcel packing')
         self.assertEqual((target['confirmed'], target['waiting']), (2, 1))
 
 

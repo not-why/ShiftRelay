@@ -22,14 +22,6 @@ STATIC = {
     '/ui.js': ('ui.js', 'text/javascript; charset=utf-8'),
 }
 
-EVENT_TITLES = {
-    'invited': 'Gönüllü eklendi', 'program_created': 'Program oluşturuldu', 'shift_created': 'Vardiya açıldı',
-    'joined': 'Katılım onaylandı', 'queued': 'Bekleme listesine girildi', 'left': 'Katılımdan ayrıldı',
-    'promoted': 'Boşalan yer atandı', 'capacity_changed': 'Kontenjan değişti', 'cancelled': 'Vardiya iptal edildi',
-    'attendance_present': 'Katıldı', 'attendance_absent': 'Katılmadı', 'attendance_cleared': 'Yoklama sıfırlandı',
-}
-
-
 def cell(value):
     text = str(value)
     return "'" + text if text.lstrip().startswith(('=', '+', '-', '@')) or text.startswith(('\t', '\r', '\n')) else text
@@ -38,10 +30,10 @@ def cell(value):
 def export_csv(dashboard):
     out = io.StringIO(newline='')
     writer = csv.writer(out)
-    writer.writerow(['Program', 'Vardiya', 'Başlangıç UTC', 'Bitiş UTC', 'Kontenjan', 'Vardiya', 'Gönüllü', 'Kayıt', 'Yoklama'])
+    writer.writerow(['Program', 'Shift', 'Start (UTC)', 'End (UTC)', 'Capacity', 'Shift status', 'Volunteer', 'Booking status', 'Attendance'])
     for shift in dashboard['shifts']:
         base = [shift['program'], shift['title'], shift['starts_at'], shift['ends_at'],
-                shift['capacity'], 'İptal' if shift['cancelled'] else 'Planlı']
+                shift['capacity'], 'Cancelled' if shift['cancelled'] else 'Scheduled']
         for entry in shift['roster'] or [{}]:
             writer.writerow(map(cell, [*base, entry.get('name', ''), entry.get('state', ''), entry.get('attendance') or '']))
     return ('\ufeff' + out.getvalue()).encode()
@@ -69,7 +61,7 @@ def fold_ical(line):
 
 
 def export_calendar(dashboard):
-    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ShiftRelay//Vardiyalar//TR', 'CALSCALE:GREGORIAN']
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ShiftRelay//Shifts//EN', 'CALSCALE:GREGORIAN']
     for shift in dashboard['shifts']:
         if shift['cancelled'] or shift['mine'] != 'confirmed':
             continue
@@ -84,16 +76,16 @@ def export_calendar(dashboard):
 
 def json_body(environ):
     if environ.get('CONTENT_TYPE', '').split(';')[0] != 'application/json':
-        raise Problem('JSON gövdesi gerekiyor.', 415)
+        raise Problem('Send a JSON request body.', 415)
     try:
         length = int(environ.get('CONTENT_LENGTH') or 0)
         if not 0 < length <= 32768:
             raise ValueError
         data = json.loads(environ['wsgi.input'].read(length))
     except (ValueError, UnicodeError) as error:
-        raise Problem('İstek gövdesi geçersiz.') from error
+        raise Problem('Invalid request body.') from error
     if not isinstance(data, dict):
-        raise Problem('JSON nesnesi gerekiyor.')
+        raise Problem('Send a JSON object.')
     return data
 
 
@@ -122,13 +114,13 @@ class App:
             return 200, content_type, (ROOT / 'web' / name).read_bytes(), []
 
         if not path.startswith('/api/'):
-            raise Problem('Sayfa bulunamadı.', 404)
+            raise Problem('Page not found.', 404)
         token = session_token(env)
         secure = '; Secure' if env['wsgi.url_scheme'] == 'https' else ''
         if method == 'POST':
             origin = env.get('HTTP_ORIGIN')
             if origin and origin != f"{env['wsgi.url_scheme']}://{env.get('HTTP_HOST', '')}":
-                raise Problem('İstek kaynağı geçersiz.', 403)
+                raise Problem('Invalid request origin.', 403)
             data = json_body(env)
             if path == '/api/login':
                 token = self.store.login(data.get('key'))
@@ -166,7 +158,7 @@ class App:
                 if action in ('join', 'leave', 'cancel'):
                     return self.json(getattr(self.store, action)(person, shift_id))
                 return self.json(getattr(self.store, action)(person, shift_id, data))
-        raise Problem('İstek bulunamadı.', 404)
+        raise Problem('Endpoint not found.', 404)
 
     def __call__(self, environ, start_response):
         try:
@@ -175,7 +167,7 @@ class App:
             code, mime, body, extra = self.json({'error': str(error)}, error.status)
         except Exception:
             logging.exception('ShiftRelay request failed')
-            code, mime, body, extra = self.json({'error': 'İşlem tamamlanamadı.'}, 500)
+            code, mime, body, extra = self.json({'error': 'The request could not be completed.'}, 500)
         headers = [
             ('Content-Type', mime), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'),
             ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'),
@@ -189,15 +181,15 @@ class App:
 def seed_demo(store, admin):
     day = store.clock().replace(minute=0, second=0, microsecond=0) + timedelta(days=1)
     programs = [
-        ('Gıda dayanışması', 'Kuzey Toplum Merkezi', 'Paketleme, depo ve dağıtım hazırlığı.'),
-        ('Mahalle etkinlikleri', 'Kent Atölyesi', 'Mahalle buluşmaları ve etkinlik kurulumu.'),
-        ('Kitap paylaşımı', 'Mahalle Kütüphanesi', 'Kitap kabulü, raf düzeni ve etkinlik masası.'),
+        ('Food assistance', 'North Community Center', 'Packing, stockroom work, and distribution prep.'),
+        ('Community events', 'City Workshop', 'Neighborhood gatherings and event setup.'),
+        ('Book exchange', 'Neighborhood Library', 'Book intake, shelving, and event support.'),
     ]
     program_ids = [store.create_program(admin, dict(zip(('name', 'location', 'description'), p)))['id'] for p in programs]
     shifts = [
-        ('Gıda paketi hazırlığı', 0, 0, 2), ('Etkinlik alanı kurulumu', 1, 3, 3),
-        ('Kitap ayrıştırma', 2, 24, 4), ('Dağıtım masası', 0, 28, 5),
-        ('Atölye karşılama', 1, 47, 4), ('Kitap kabul masası', 2, 52, 3),
+        ('Food parcel packing', 0, 0, 2), ('Event setup', 1, 3, 3),
+        ('Book sorting', 2, 24, 4), ('Distribution desk', 0, 28, 5),
+        ('Workshop check-in', 1, 47, 4), ('Book intake desk', 2, 52, 3),
     ]
     ids = []
     for name, program, offset, capacity in shifts:
@@ -206,7 +198,7 @@ def seed_demo(store, admin):
             'program_id': program_ids[program], 'title': name, 'capacity': capacity,
             'starts_at': iso(start), 'ends_at': iso(start + timedelta(hours=2)),
         })['id'])
-    members = [store.invite(admin, {'name': name}) for name in ('Deniz', 'Duru', 'Arda')]
+    members = [store.invite(admin, {'name': name}) for name in ('Alex', 'Robin', 'Jamie')]
     for member in members:
         person = store.authorize(store.login(member['accessKey']))
         store.join(person, ids[0])
@@ -216,13 +208,13 @@ def seed_demo(store, admin):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='ShiftRelay gönüllü operasyon panosu')
-    parser.add_argument('--db', type=Path, help='SQLite dosyası. Varsayılan konum: data/shiftrelay.sqlite3')
-    parser.add_argument('--demo', action='store_true', help='Geçici bir veritabanında örnek çalışma alanı aç')
+    parser = argparse.ArgumentParser(description='ShiftRelay volunteer scheduling dashboard')
+    parser.add_argument('--db', type=Path, help='SQLite database. Default: data/shiftrelay.sqlite3')
+    parser.add_argument('--demo', action='store_true', help='Open a sample workspace in a temporary database')
     parser.add_argument('--port', type=int, default=8000)
     args = parser.parse_args()
     if args.demo and args.db:
-        parser.error('--demo ve --db birlikte kullanılamaz.')
+        parser.error('--demo and --db cannot be used together.')
     if args.demo:
         with tempfile.TemporaryDirectory(prefix='shiftrelay-demo-') as temp:
             serve(Path(temp) / 'demo.sqlite3', args.port, demo=True)
@@ -239,13 +231,13 @@ def serve(path, port, demo=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     store = Store(path)
     with make_server('127.0.0.1', port, App(store)) as server:
-        admin_key = store.create_admin('Örnek koordinatör' if demo else 'Koordinatör')
+        admin_key = store.create_admin('Demo coordinator' if demo else 'Coordinator')
         if admin_key:
-            print(f'Koordinatör giriş kodu: {admin_key}', flush=True)
+            print(f'Coordinator access code: {admin_key}', flush=True)
             if demo:
                 admin = store.authorize(store.login(admin_key))
                 for member in seed_demo(store, admin):
-                    print(f"Gönüllü: {member['name']} · Kod: {member['accessKey']}", flush=True)
+                    print(f"Volunteer: {member['name']} · Access code: {member['accessKey']}", flush=True)
         print(f'ShiftRelay: http://127.0.0.1:{server.server_port}', flush=True)
         try:
             server.serve_forever()

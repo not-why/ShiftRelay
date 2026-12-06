@@ -60,7 +60,7 @@ def digest(value):
 def field(data, name, limit, required=True):
     value = data.get(name, '')
     if not isinstance(value, str) or len(value.strip()) > limit or (required and not value.strip()):
-        raise Problem(f'{name} alanı geçersiz.')
+        raise Problem(f'Invalid value for {name}.')
     return value.strip()
 
 
@@ -78,7 +78,7 @@ def read_time(data, name):
             raise ValueError
         return iso(result)
     except (ValueError, OverflowError) as error:
-        raise Problem('Saat ve tarih geçersiz.') from error
+        raise Problem('Enter a valid date and time.') from error
 
 
 class Store:
@@ -114,7 +114,7 @@ class Store:
         con.execute('INSERT INTO events(shift_id, actor_id, target_id, kind, happened_at) VALUES (?, ?, ?, ?, ?)',
                     (shift, actor, target, kind, self.now()))
 
-    def create_admin(self, name='Koordinatör'):
+    def create_admin(self, name='Coordinator'):
         with self.transaction(write=True) as con:
             if con.execute("SELECT 1 FROM people WHERE role = 'admin'").fetchone():
                 return None
@@ -129,7 +129,7 @@ class Store:
     @staticmethod
     def admin(person):
         if person['role'] != 'admin':
-            raise Problem('Bu işlem koordinatöre ayrılmıştır.', 403)
+            raise Problem('Only coordinators can do this.', 403)
 
     def invite(self, person, data):
         self.admin(person)
@@ -141,27 +141,27 @@ class Store:
 
     def login(self, key):
         if not isinstance(key, str) or not 1 <= len(key) <= 100:
-            raise Problem('Giriş kodu geçersiz.', 401)
+            raise Problem('Invalid access code.', 401)
         token = secrets.token_urlsafe(32)
         with self.transaction(write=True) as con:
             con.execute('DELETE FROM sessions WHERE expires_at <= ?', (self.now(),))
             person = con.execute('SELECT id FROM people WHERE key_hash = ?', (digest(key.strip()),)).fetchone()
             if not person:
-                raise Problem('Giriş kodu geçersiz.', 401)
+                raise Problem('Invalid access code.', 401)
             con.execute('INSERT INTO sessions VALUES (?,?,?)',
                         (digest(token), person['id'], iso(self.clock() + timedelta(days=7))))
         return token
 
     def authorize(self, token):
         if not token or len(token) > 100:
-            raise Problem('Oturum açman gerekiyor.', 401)
+            raise Problem('Sign in to continue.', 401)
         with self.transaction() as con:
             person = con.execute("""
                 SELECT p.id, p.name, p.role FROM people p JOIN sessions s ON s.person_id = p.id
                 WHERE s.token_hash = ? AND s.expires_at > ?
             """, (digest(token), self.now())).fetchone()
             if person is None:
-                raise Problem('Oturum açman gerekiyor.', 401)
+                raise Problem('Sign in to continue.', 401)
             return dict(person)
 
     def logout(self, token):
@@ -176,7 +176,7 @@ class Store:
                     field(data, 'name', 80), field(data, 'location', 120), field(data, 'description', 500, False),
                 ))
             except sqlite3.IntegrityError as error:
-                raise Problem('Bu program adı zaten kayıtlı.', 409) from error
+                raise Problem('A program with this name already exists.', 409) from error
             self.event(con, 'program_created', actor=person['id'])
             return {'id': cursor.lastrowid}
 
@@ -184,21 +184,21 @@ class Store:
         self.admin(person)
         items = data.get('occurrences', [data])
         if not isinstance(items, list) or not 1 <= len(items) <= 12 or any(not isinstance(x, dict) for x in items):
-            raise Problem('Bir defada en fazla 12 vardiya açılabilir.')
+            raise Problem('You can create up to 12 shifts at a time.')
         dates = [(read_time(item, 'starts_at'), read_time(item, 'ends_at')) for item in items]
         now = self.now()
         if any(ends <= starts or starts <= now for starts, ends in dates):
-            raise Problem('Vardiya gelecekte başlamalı ve bitiş saati başlangıçtan sonra olmalı.')
+            raise Problem('Each shift must start in the future and end after it starts.')
         if len({starts for starts, _ in dates}) != len(dates):
-            raise Problem('Seride aynı başlangıç saati birden fazla kullanılamaz.')
-        program = number(data.get('program_id'), 1, 2_147_483_647, 'Program seçmen gerekiyor.')
-        capacity = number(data.get('capacity'), 1, 500, 'Kontenjan 1 ile 500 arasında olmalı.')
+            raise Problem('Shifts in a series must have different start times.')
+        program = number(data.get('program_id'), 1, 2_147_483_647, 'Select a program.')
+        capacity = number(data.get('capacity'), 1, 500, 'Capacity must be between 1 and 500.')
         title = field(data, 'title', 100)
         notes = field(data, 'notes', 600, False)
         ids = []
         with self.transaction(write=True) as con:
             if not con.execute('SELECT 1 FROM programs WHERE id = ?', (program,)).fetchone():
-                raise Problem('Program bulunamadı.', 404)
+                raise Problem('Program not found.', 404)
             for starts, ends in dates:
                 cursor = con.execute("""
                     INSERT INTO shifts(program_id, title, starts_at, ends_at, capacity, notes) VALUES (?,?,?,?,?,?)
@@ -211,12 +211,12 @@ class Store:
     def shift(con, shift_id):
         row = con.execute('SELECT * FROM shifts WHERE id = ?', (shift_id,)).fetchone()
         if row is None:
-            raise Problem('Vardiya bulunamadı.', 404)
+            raise Problem('Shift not found.', 404)
         return row
 
     def upcoming(self, shift):
         if shift['cancelled'] or shift['starts_at'] <= self.now():
-            raise Problem('Bu vardiya artık değiştirilemez.', 409)
+            raise Problem('This shift can no longer be changed.', 409)
 
     @staticmethod
     def confirmed(con, shift_id):
@@ -259,7 +259,7 @@ class Store:
 
     def join(self, person, shift_id):
         if person['role'] != 'member':
-            raise Problem('Katılmak için gönüllü hesabı kullan.', 403)
+            raise Problem('Sign in with a volunteer account to join a shift.', 403)
         person_id = person['id']
         with self.transaction(write=True) as con:
             shift = self.shift(con, shift_id)
@@ -269,7 +269,7 @@ class Store:
             if existing:
                 return {'state': existing['state']}
             if self.overlaps(con, person_id, shift):
-                raise Problem('Bu saatlerde onaylanmış başka bir vardiyan var.', 409)
+                raise Problem('You already have a confirmed shift at this time.', 409)
             state = 'confirmed' if self.confirmed(con, shift_id) < shift['capacity'] else 'waiting'
             con.execute('INSERT INTO bookings(shift_id, person_id, state) VALUES (?,?,?)',
                         (shift_id, person_id, state))
@@ -288,12 +288,12 @@ class Store:
 
     def capacity(self, person, shift_id, data):
         self.admin(person)
-        capacity = number(data.get('capacity'), 1, 500, 'Kontenjan 1 ile 500 arasında olmalı.')
+        capacity = number(data.get('capacity'), 1, 500, 'Capacity must be between 1 and 500.')
         with self.transaction(write=True) as con:
             shift = self.shift(con, shift_id)
             self.upcoming(shift)
             if capacity < self.confirmed(con, shift_id):
-                raise Problem('Kontenjan onaylı katılımcı sayısından az olamaz.', 409)
+                raise Problem('Capacity cannot be lower than the number of confirmed volunteers.', 409)
             con.execute('UPDATE shifts SET capacity = ? WHERE id = ?', (capacity, shift_id))
             self.event(con, 'capacity_changed', shift_id, person['id'])
             return {'promoted': self.rebalance(con)}
@@ -309,19 +309,19 @@ class Store:
 
     def attendance(self, person, shift_id, data):
         self.admin(person)
-        member = number(data.get('person_id'), 1, 2_147_483_647, 'Gönüllü seç.')
+        member = number(data.get('person_id'), 1, 2_147_483_647, 'Select a volunteer.')
         attendance = data.get('attendance')
         if attendance not in (None, 'present', 'absent'):
-            raise Problem('Katılım durumu geçersiz.')
+            raise Problem('Invalid attendance status.')
         with self.transaction(write=True) as con:
             shift = self.shift(con, shift_id)
             if shift['cancelled'] or shift['starts_at'] > self.now():
-                raise Problem('Katılım vardiya başladıktan sonra işaretlenir.', 409)
+                raise Problem('You can record attendance once the shift starts.', 409)
             changed = con.execute("""
                 UPDATE bookings SET attendance = ? WHERE shift_id = ? AND person_id = ? AND state = 'confirmed'
             """, (attendance, shift_id, member)).rowcount
             if not changed:
-                raise Problem('Onaylı katılımcı bulunamadı.', 404)
+                raise Problem('Confirmed volunteer not found.', 404)
             self.event(con, f'attendance_{attendance or "cleared"}', shift_id, person['id'], member)
         return {'ok': True}
 
